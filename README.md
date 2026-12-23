@@ -138,6 +138,16 @@ If you commit `.mcp.json`, the secret URL goes with it. For a shared repo, add t
 
 **Other clients** (Cursor and so on): add a remote or "Streamable HTTP" MCP server with the same URL.
 
+### Header instead of a secret URL
+
+Clients that can send a header don't need the secret in the URL. Connect to `https://cloud-discord.<your-subdomain>.workers.dev/mcp` and send the same secret (`MCP_SECRET_PATH`, or the agent's `secret_path`) as a Bearer token:
+
+```
+Authorization: Bearer <secret>
+```
+
+`/mcp/upload` and `/mcp/events` take the same header. Once every client uses it, set `REQUIRE_BEARER = "true"` in `wrangler.toml` to turn off the secret URLs.
+
 ## Several agents on one deployment
 
 One Worker can serve several agents, each as its own Discord bot with its own name, avatar, roles and permissions. Each agent gets its own MCP URL and only ever uses its own bot token, so agents can't act as each other.
@@ -201,6 +211,7 @@ An entry with a problem (a short or repeated `secret_path`, a missing token) is 
 | `PULSE_MODEL` | var | no | Workers AI model for the mood reading. Default `@cf/google/gemma-4-26b-a4b-it` |
 | `PULSE_EXCLUDE_CHANNELS` | var | no | Comma-separated channel IDs or names the pulse never reads, for every agent |
 | `ALLOWED_TOOLS` | var | no | Comma-separated tool names to offer, for every agent. Other tools are hidden and refused, and `/upload` follows `discord_send_file` and `discord_send_dm_file`. Unset offers every tool |
+| `REQUIRE_BEARER` | var | no | `true` turns off secret URLs, so only the `Authorization` header works; see [Header instead of a secret URL](#header-instead-of-a-secret-url) |
 | `EVENTS_DB` | D1 binding | for the event queue | Holds each agent's queue of mentions, replies and @everyone; see [Event queue](#event-queue) |
 | `EVENTS_GUILD_ID` | var | for the event queue | The one server the queue watches |
 | `EVENTS_EXCLUDE_CHANNELS` | var | no | Comma-separated channel IDs or names that never produce events |

@@ -23,6 +23,8 @@ export interface AgentEnv extends EventsEnv {
   PULSE_EXCLUDE_CHANNELS?: string;
   // Comma-separated tool names to offer, for every agent. Unset or blank offers every tool
   ALLOWED_TOOLS?: string;
+  // "true" turns off /mcp/<secret> URLs, leaving only /mcp with an Authorization: Bearer header
+  REQUIRE_BEARER?: string;
 }
 
 export interface Agent {
@@ -163,6 +165,26 @@ export function matchMcpPath(agents: Agent[], path: string): { agent: Agent; sub
     }
   }
   return match;
+}
+
+// Paths that carry no secret and are authenticated by header instead
+const BEARER_PATH = /^\/mcp(\/upload|\/events)?\/?$/;
+
+export function isBearerPath(path: string): boolean {
+  return BEARER_PATH.test(path);
+}
+
+// Resolve /mcp[/sub] to an agent by its "Authorization: Bearer <secret_path>" header.
+export function matchBearer(agents: Agent[], path: string, authorization: string | null): { agent: Agent; subPath: string } | null {
+  const pathMatch = path.match(BEARER_PATH);
+  const token = authorization?.match(/^Bearer +(\S+) *$/i)?.[1];
+  if (!pathMatch || !token) return null;
+
+  let match: Agent | null = null;
+  for (const agent of agents) {
+    if (agent.secretPath && sameSecret(token, agent.secretPath) && !match) match = agent;
+  }
+  return match && { agent: match, subPath: pathMatch[1] ?? '' };
 }
 
 export function findAgentByName(agents: Agent[], name: string): Agent | undefined {

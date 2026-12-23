@@ -1,5 +1,5 @@
 // Cloud Discord — Cloudflare Worker providing Discord REST API as MCP tools
-// Secret-path authenticated: /mcp/<MCP_SECRET_PATH>
+// Authenticated by secret: /mcp with an Authorization: Bearer header, or /mcp/<MCP_SECRET_PATH>
 
 import { DISCORD_TOOLS, allowedTools, handleDiscordTool, toolAnnotations } from './tools';
 import { discordFetch, discordFetchMultipart, formatMessage } from './discord';
@@ -7,7 +7,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import nacl from 'tweetnacl';
 import { version } from '../package.json';
 import { pollEvents, serveEvents } from './events';
-import { Agent, AgentEnv, DEFAULT_AGENT_NAME, findAgentByName, loadAgents, matchMcpPath } from './agents';
+import { Agent, AgentEnv, DEFAULT_AGENT_NAME, findAgentByName, isBearerPath, loadAgents, matchBearer, matchMcpPath } from './agents';
 
 type Env = AgentEnv;
 
@@ -220,11 +220,29 @@ export default {
       return Response.json({ status: 'ok', tools: allowedTools(env.ALLOWED_TOOLS).size });
     }
 
-    // Secret path check — all MCP endpoints require /mcp/<SECRET>, and the secret picks the agent.
+    // CORS headers for MCP
+    const corsHeaders = {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization, MCP-Protocol-Version',
+    };
+
+    // Secret check — every MCP endpoint needs the agent's secret, as a Bearer header on /mcp or in
+    // the path as /mcp/<SECRET>, and the secret picks the agent.
     // Unset or CHANGE_ME secrets never match, so an unconfigured deploy isn't open.
-    const matched = matchMcpPath(loadAgents(env), path);
+    const bearerPath = isBearerPath(path);
+    // Browsers send preflights without the Authorization header
+    if (bearerPath && request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+    const pathAuthAllowed = env.REQUIRE_BEARER?.trim().toLowerCase() !== 'true';
+    const matched = bearerPath
+      ? matchBearer(loadAgents(env), path, request.headers.get('Authorization'))
+      : pathAuthAllowed ? matchMcpPath(loadAgents(env), path) : null;
     if (!matched) {
-      return new Response('Not found', { status: 404 });
+      return bearerPath
+        ? new Response('Unauthorized', { status: 401, headers: { ...corsHeaders, 'WWW-Authenticate': 'Bearer' } })
+        : new Response('Not found', { status: 404 });
     }
     const { agent, subPath } = matched;
     const allowed = allowedTools(env.ALLOWED_TOOLS);
@@ -299,13 +317,6 @@ export default {
         return Response.json({ error: errMsg }, { status: 500 });
       }
     }
-
-    // CORS headers for MCP
-    const corsHeaders = {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
-    };
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });
