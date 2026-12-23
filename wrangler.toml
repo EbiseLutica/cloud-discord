@@ -12,3 +12,6 @@ MCP_SECRET_PATH = "CHANGE_ME"
 # Your Discord application's public key (Developer Portal > General Information).
 # Only needed for the /vibe slash command.
 DISCORD_PUBLIC_KEY = "CHANGE_ME"
+
+# Tools offered to every agent, comma-separated. Remove this line to offer all of them.
+ALLOWED_TOOLS = "discord_list_servers,discord_list_channels,discord_catch_up,discord_read_messages,discord_send_message,discord_add_reaction"
