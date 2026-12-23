@@ -1193,6 +1193,20 @@ export function toolAnnotations(name: string) {
   };
 }
 
+// ============ TOOL ALLOWLIST ============
+
+const TOOL_NAMES = new Set(DISCORD_TOOLS.map(t => t.name));
+
+// Parses ALLOWED_TOOLS. Unset or blank allows every tool. Unknown names are logged and dropped,
+// so a list made only of typos allows nothing rather than everything.
+export function allowedTools(config: string | undefined): Set<string> {
+  if (!config?.trim()) return TOOL_NAMES;
+  const names = config.split(',').map(n => n.trim()).filter(Boolean);
+  const unknown = names.filter(n => !TOOL_NAMES.has(n));
+  if (unknown.length) console.error(`[tools] ALLOWED_TOOLS has unknown tools: ${unknown.join(', ')}`);
+  return new Set(names.filter(n => TOOL_NAMES.has(n)));
+}
+
 // ============ CHANNEL TYPE MAP (Discord API integers) ============
 
 const CHANNEL_TYPES: Record<string, number> = {

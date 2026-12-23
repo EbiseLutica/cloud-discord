@@ -21,6 +21,8 @@ export interface AgentEnv extends EventsEnv {
   PULSE_MODEL?: string;
   // Comma-separated channel IDs or names discord_server_pulse never reads, for every agent
   PULSE_EXCLUDE_CHANNELS?: string;
+  // Comma-separated tool names to offer, for every agent. Unset or blank offers every tool
+  ALLOWED_TOOLS?: string;
 }
 
 export interface Agent {

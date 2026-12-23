@@ -200,6 +200,7 @@ An entry with a problem (a short or repeated `secret_path`, a missing token) is 
 | `AI` | Workers AI binding | for pulse mood | Lets `discord_server_pulse` write its optional mood reading; see [Server pulse](#server-pulse) |
 | `PULSE_MODEL` | var | no | Workers AI model for the mood reading. Default `@cf/google/gemma-4-26b-a4b-it` |
 | `PULSE_EXCLUDE_CHANNELS` | var | no | Comma-separated channel IDs or names the pulse never reads, for every agent |
+| `ALLOWED_TOOLS` | var | no | Comma-separated tool names to offer, for every agent. Other tools are hidden and refused, and `/upload` follows `discord_send_file` and `discord_send_dm_file`. Unset offers every tool |
 | `EVENTS_DB` | D1 binding | for the event queue | Holds each agent's queue of mentions, replies and @everyone; see [Event queue](#event-queue) |
 | `EVENTS_GUILD_ID` | var | for the event queue | The one server the queue watches |
 | `EVENTS_EXCLUDE_CHANNELS` | var | no | Comma-separated channel IDs or names that never produce events |

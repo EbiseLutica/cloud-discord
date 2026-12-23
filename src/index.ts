@@ -1,7 +1,7 @@
 // Cloud Discord — Cloudflare Worker providing Discord REST API as MCP tools
 // Secret-path authenticated: /mcp/<MCP_SECRET_PATH>
 
-import { DISCORD_TOOLS, handleDiscordTool, toolAnnotations } from './tools';
+import { DISCORD_TOOLS, allowedTools, handleDiscordTool, toolAnnotations } from './tools';
 import { discordFetch, discordFetchMultipart, formatMessage } from './discord';
 import Anthropic from '@anthropic-ai/sdk';
 import nacl from 'tweetnacl';
@@ -57,6 +57,13 @@ const SERVER_INSTRUCTIONS = `Discord tools acting as one bot account.
 - Threads and forum posts are channels: pass a thread ID as channel_id to read or send in them.
 - The bot can only see and act where its roles allow. "Missing Access" (50001) means it cannot see that channel; "Missing Permissions" (50013) means it lacks the permission or its role is too low.
 - Delete, ban, kick and bulk-delete cannot be undone.`;
+
+// Leaves out the lines that point agents at tools ALLOWED_TOOLS turned off
+function serverInstructions(allowed: Set<string>): string {
+  return SERVER_INSTRUCTIONS.split('\n')
+    .filter(line => (line.match(/discord_[a-z_]+/g) ?? []).every(name => allowed.has(name)))
+    .join('\n');
+}
 
 const SERVER_CAPABILITIES = {
   tools: {},
@@ -210,7 +217,7 @@ export default {
 
     // Health check (public)
     if (path === '/health') {
-      return Response.json({ status: 'ok', tools: DISCORD_TOOLS.length });
+      return Response.json({ status: 'ok', tools: allowedTools(env.ALLOWED_TOOLS).size });
     }
 
     // Secret path check — all MCP endpoints require /mcp/<SECRET>, and the secret picks the agent.
@@ -220,6 +227,7 @@ export default {
       return new Response('Not found', { status: 404 });
     }
     const { agent, subPath } = matched;
+    const allowed = allowedTools(env.ALLOWED_TOOLS);
 
     // Event queue for this agent's own session to poll: mentions, replies and @everyone
     if (subPath === '/events' && request.method === 'GET') {
@@ -242,6 +250,12 @@ export default {
         }
         if (!channelId && !userId) {
           return Response.json({ error: 'Must provide "channel_id" or "user_id"' }, { status: 400 });
+        }
+
+        // Uploads post files just like the file tools, so they follow the same allowlist
+        const uploadTool = channelId ? 'discord_send_file' : 'discord_send_dm_file';
+        if (!allowed.has(uploadTool)) {
+          return Response.json({ error: `Uploads need ${uploadTool}, which ALLOWED_TOOLS turns off` }, { status: 403 });
         }
 
         // Resolve target channel (DM if user_id, otherwise channel_id)
@@ -346,8 +360,8 @@ export default {
             serverInfo: SERVER_INFO,
             capabilities: SERVER_CAPABILITIES,
             instructions: agent.name === DEFAULT_AGENT_NAME
-              ? SERVER_INSTRUCTIONS
-              : `This connection acts as the bot for agent "${agent.name}".\n${SERVER_INSTRUCTIONS}`,
+              ? serverInstructions(allowed)
+              : `This connection acts as the bot for agent "${agent.name}".\n${serverInstructions(allowed)}`,
           };
           break;
         }
@@ -358,7 +372,7 @@ export default {
 
         case 'tools/list':
           result = {
-            tools: DISCORD_TOOLS.map(t => ({
+            tools: DISCORD_TOOLS.filter(t => allowed.has(t.name)).map(t => ({
               name: t.name,
               description: t.description,
               inputSchema: t.inputSchema,
@@ -377,6 +391,7 @@ export default {
           }
 
           try {
+            if (!allowed.has(params.name)) throw new Error(`Unknown tool: ${params.name}`);
             const toolResult = await handleDiscordTool(
               agent.discordToken,
               params.name,
